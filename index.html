@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tower of Hanoi (C++ WebAssembly)</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: #1e1e2e;
+            color: #cdd6f4;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 2rem;
+        }
+        h1 { margin-bottom: 0.5rem; }
+        .controls {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            background: #313244;
+            padding: 0.75rem 1.25rem;
+            border-radius: 8px;
+        }
+        select, button {
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            border: none;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        button {
+            background: #89b4fa;
+            color: #11111b;
+            font-weight: bold;
+        }
+        button:hover { background: #b4befe; }
+        .stats {
+            display: flex;
+            gap: 2rem;
+            font-size: 1.1rem;
+            margin-bottom: 2rem;
+        }
+        .board {
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            width: 100%;
+            max-width: 750px;
+            height: 280px;
+            background: #181825;
+            padding: 20px 10px 0 10px;
+            border-radius: 12px;
+            border-bottom: 12px solid #585b70;
+        }
+        .rod-container {
+            position: relative;
+            width: 30%;
+            height: 100%;
+            display: flex;
+            flex-direction: column-reverse;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 8px 8px 0 0;
+            transition: background 0.2s;
+        }
+        .rod-container:hover { background: rgba(255, 255, 255, 0.04); }
+        .rod-container.selected { background: rgba(137, 180, 250, 0.15); }
+        .rod-pole {
+            position: absolute;
+            bottom: 0;
+            width: 10px;
+            height: 230px;
+            background: #6c7086;
+            border-radius: 5px 5px 0 0;
+            z-index: 1;
+        }
+        .disk {
+            height: 26px;
+            border-radius: 6px;
+            z-index: 2;
+            margin-bottom: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #11111b;
+            font-weight: bold;
+            font-size: 0.85rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+            transition: transform 0.15s;
+        }
+        .rod-container.selected .disk:last-of-type {
+            transform: translateY(-12px);
+            outline: 2px solid #f9e2af;
+        }
+        #status {
+            margin-top: 1.5rem;
+            font-size: 1.25rem;
+            font-weight: bold;
+            height: 1.5rem;
+            color: #a6e3a1;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Tower of Hanoi</h1>
+    <div class="controls">
+        <label for="diskCount">Disks:</label>
+        <select id="diskCount">
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+        </select>
+        <button id="resetBtn">Reset Game</button>
+    </div>
+
+    <div class="stats">
+        <div>Moves: <span id="moveCount">0</span></div>
+        <div>Minimum Moves: <span id="minMoves">7</span></div>
+    </div>
+
+    <div class="board" id="board">
+        <div class="rod-container" data-rod="0"><div class="rod-pole"></div></div>
+        <div class="rod-container" data-rod="1"><div class="rod-pole"></div></div>
+        <div class="rod-container" data-rod="2"><div class="rod-pole"></div></div>
+    </div>
+
+    <div id="status"></div>
+
+    <script src="tower_game.js"></script>
+    <script>
+        const diskColors = [
+            "#f38ba8", "#fab387", "#f9e2af", "#a6e3a1",
+            "#89dceb", "#89b4fa", "#cba6f7"
+        ];
+
+        let game = null;
+        let selectedRod = null;
+
+        createTowerModule().then((Module) => {
+            game = new Module.TowerGame(3);
+            render();
+
+            document.getElementById("resetBtn").addEventListener("click", () => {
+                const disks = parseInt(document.getElementById("diskCount").value, 10);
+                game.reset(disks);
+                selectedRod = null;
+                render();
+            });
+
+            document.querySelectorAll(".rod-container").forEach(rodEl => {
+                rodEl.addEventListener("click", () => {
+                    if (game.isWon()) return;
+
+                    const clickedRod = parseInt(rodEl.dataset.rod, 10);
+
+                    if (selectedRod === null) {
+                        const state = game.getRodState(clickedRod);
+                        if (state.size() > 0) {
+                            selectedRod = clickedRod;
+                        }
+                        state.delete();
+                    } else if (selectedRod === clickedRod) {
+                        selectedRod = null;
+                    } else {
+                        if (game.makeMove(selectedRod, clickedRod)) {
+                            selectedRod = null;
+                        } else {
+                            const state = game.getRodState(clickedRod);
+                            if (state.size() > 0) {
+                                selectedRod = clickedRod;
+                            }
+                            state.delete();
+                        }
+                    }
+                    render();
+                });
+            });
+        });
+
+        function render() {
+            const totalDisks = game.getNumDisks();
+            document.getElementById("moveCount").textContent = game.getMoveCount();
+            document.getElementById("minMoves").textContent = game.getMinMoves();
+
+            const statusEl = document.getElementById("status");
+            if (game.isWon()) {
+                statusEl.textContent = `You won in ${game.getMoveCount()} moves!`;
+            } else {
+                statusEl.textContent = "";
+            }
+
+            const rodElements = document.querySelectorAll(".rod-container");
+            rodElements.forEach((rodEl, rodIndex) => {
+                rodEl.classList.toggle("selected", selectedRod === rodIndex);
+                
+                rodEl.querySelectorAll(".disk").forEach(d => d.remove());
+
+                const vec = game.getRodState(rodIndex);
+                for (let i = 0; i < vec.size(); i++) {
+                    const diskSize = vec.get(i);
+                    const diskEl = document.createElement("div");
+                    diskEl.className = "disk";
+                    
+                    const widthPercent = 25 + (diskSize / totalDisks) * 65;
+                    diskEl.style.width = `${widthPercent}%`;
+                    diskEl.style.backgroundColor = diskColors[(diskSize - 1) % diskColors.length];
+                    diskEl.textContent = diskSize;
+                    
+                    rodEl.appendChild(diskEl);
+                }
+                vec.delete();
+            });
+        }
+    </script>
+</body>
+</html>
